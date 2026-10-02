@@ -1,0 +1,24 @@
+@import 'm3-svelte/etc/styles.css';
+@import 'm3-svelte/etc/livetheme/tonalspot2025.css';
+
+:root {
+	--u: oklch(0.55 0.22 25);
+	color-scheme: dark;
+	--m3-font: 'Google Sans Flex', system-ui, sans-serif;
+	background-color: var(--m3c-surface);
+	color: var(--m3c-on-surface);
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	min-height: 100dvh;
+	font-family: 'Google Sans Flex', system-ui, sans-serif;
+	font-variation-settings: 'ROND' 1;
+}
+
+* {
+	font-family: inherit;
+	font-variation-settings: 'ROND' 1;
+}

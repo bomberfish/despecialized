@@ -1,10 +1,15 @@
 @import 'm3-svelte/etc/styles.css';
-@import 'm3-svelte/etc/livetheme/tonalspot2025.css';
+
+/* m3-svelte sizes components through this hook; keep default density. */
+@function --m3-density(--size) {
+	result: var(--size);
+}
+
+/* Colors (--m3c-*) are generated at runtime from the user's settings — see src/lib/theme.ts */
 
 :root {
-	--u: oklch(0.55 0.22 25);
-	color-scheme: dark;
 	--m3-font: 'Google Sans Flex', system-ui, sans-serif;
+	--m3-font-mono: 'Google Sans Code', ui-monospace, 'SF Mono', monospace;
 	background-color: var(--m3c-surface);
 	color: var(--m3c-on-surface);
 }
@@ -14,11 +19,158 @@ body {
 	margin: 0;
 	padding: 0;
 	min-height: 100dvh;
-	font-family: 'Google Sans Flex', system-ui, sans-serif;
-	font-variation-settings: 'ROND' 1;
+	font-family: var(--m3-font);
+	font-variation-settings: 'ROND' 100;
+	background-color: var(--m3c-surface);
+	-webkit-font-smoothing: antialiased;
 }
 
 * {
 	font-family: inherit;
-	font-variation-settings: 'ROND' 1;
+}
+
+::selection {
+	background: var(--m3c-primary);
+	color: var(--m3c-on-primary);
+}
+
+/* ---- Shared page building blocks ---- */
+
+.page {
+	max-width: 64rem;
+	margin-inline: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+.section-title {
+	@apply --m3-title-small;
+	color: var(--m3c-primary);
+	margin: 0.75rem 0.25rem 0;
+}
+
+.mono {
+	font-family: var(--m3-font-mono);
+	font-variation-settings: normal;
+	font-size: 0.8125rem;
+}
+
+.muted {
+	color: var(--m3c-on-surface-variant);
+}
+
+.surface {
+	background: var(--m3c-surface-container-low);
+	border-radius: var(--m3-shape-extra-large);
+	overflow: hidden;
+}
+
+.table-wrap {
+	overflow-x: auto;
+}
+
+table.data {
+	width: 100%;
+	border-collapse: collapse;
+	@apply --m3-body-medium;
+
+	th {
+		@apply --m3-label-medium;
+		text-align: left;
+		padding: 0.875rem 1rem 0.625rem;
+		color: var(--m3c-on-surface-variant);
+		white-space: nowrap;
+	}
+
+	td {
+		padding: 0.625rem 1rem;
+		border-top: 1px solid var(--m3c-outline-variant);
+		vertical-align: middle;
+	}
+
+	tbody tr {
+		transition: background-color var(--m3-easing-fast);
+	}
+
+	tbody tr:hover {
+		background: var(--m3c-surface-container);
+	}
+
+	.raw {
+		color: var(--m3c-on-surface-variant);
+		max-width: 18rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+.badge {
+	@apply --m3-label-small;
+	display: inline-flex;
+	align-items: center;
+	height: 1.25rem;
+	padding-inline: 0.5rem;
+	border-radius: var(--m3-shape-full);
+	background: var(--m3c-surface-container-highest);
+	color: var(--m3c-on-surface-variant);
+	white-space: nowrap;
+
+	&.accent {
+		background: var(--m3c-primary-container);
+		color: var(--m3c-on-primary-container);
+	}
+
+	&.ok {
+		background: color-mix(in oklab, var(--ok) 18%, transparent);
+		color: var(--ok);
+	}
+
+	&.warn {
+		background: color-mix(in oklab, var(--warn) 18%, transparent);
+		color: var(--warn);
+	}
+}
+
+.empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 0.75rem;
+	padding: 3rem 1.5rem;
+	color: var(--m3c-on-surface-variant);
+
+	.empty-icon {
+		display: grid;
+		place-items: center;
+		width: 4.5rem;
+		height: 4.5rem;
+		border-radius: var(--m3-shape-full);
+		background: var(--m3c-primary-container);
+		color: var(--m3c-on-primary-container);
+		margin-bottom: 0.25rem;
+	}
+
+	h2 {
+		@apply --m3-title-large;
+		color: var(--m3c-on-surface);
+		margin: 0;
+	}
+
+	p {
+		@apply --m3-body-medium;
+		margin: 0;
+		max-width: 26rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+	}
 }

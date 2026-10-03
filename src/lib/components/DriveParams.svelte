@@ -1,265 +1,172 @@
 <script lang="ts">
-	import { app } from '#lib/state.svelte';
-	import { hexString } from '#lib/dayton';
-	import { Button, Card, Dialog } from 'm3-svelte';
+	import { Button, Dialog, Icon, TextFieldOutlined, snackbar } from 'm3-svelte';
+	import iconEdit from '@ktibow/iconset-material-symbols/edit-outline';
+	import { app } from '#lib/state.svelte.js';
+	import { settings } from '#lib/settings.svelte.js';
+	import { confirmAction } from '#lib/confirm.svelte.js';
+	import { errorMessage, hexString } from '#lib/dayton.js';
+	import { hex2 } from '#lib/format.js';
+	import DataPanel from './DataPanel.svelte';
 
-	interface DriveEntry {
-		sub: number;
-		raw: Uint8Array | null;
-		writable: boolean;
-	}
+	let { active }: { active: boolean } = $props();
 
-	let entries = $state<DriveEntry[]>([]);
-	let loaded = $state(false);
+	const READ_ONLY = new Set([0x1b]);
+
+	// Start from whatever the full device read already fetched.
+	let params = $state<Map<number, Uint8Array>>(new Map(app.bike?.driveParams ?? []));
+	let loaded = $state(!!app.bike);
+
 	let editSub = $state<number | null>(null);
+	let editOpen = $state(false);
 	let editValue = $state('');
 	let writing = $state(false);
 
-	async function readAll() {
-		if (!app.device.connected) return;
-		app.busy = true;
-		entries = [];
+	const rows = $derived([...params.entries()].sort(([a], [b]) => a - b));
 
+	const parsed = $derived.by(() => {
+		const parts = editValue.split(',').map((v) => v.trim());
+		if (parts.some((p) => p === '')) return null;
+		const values = parts.map((v) => (v.toLowerCase().startsWith('0x') ? parseInt(v, 16) : Number(v)));
+		return values.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? values : null;
+	});
+
+	async function readAll() {
+		const next = new Map<number, Uint8Array>();
 		for (let sub = 0; sub <= 0x1d; sub++) {
 			const data = await app.device.readDriveParam(sub);
-			entries.push({ sub, raw: data, writable: sub !== 0x1b });
+			if (data) next.set(sub, data);
 		}
-
+		params = next;
 		loaded = true;
-		app.busy = false;
-		app.log('success', `Drive params read — ${entries.filter((e) => e.raw).length} responding`);
+		app.log('success', `Drive params read — ${next.size} responding`);
 	}
 
 	function startEdit(sub: number, current: Uint8Array) {
 		editSub = sub;
 		editValue = Array.from(current).join(', ');
+		editOpen = true;
 	}
 
 	async function writeParam() {
-		if (editSub === null || writing) return;
+		if (editSub === null || !parsed || writing) return;
+		const sub = editSub;
+		const values = parsed;
+		const ok = await confirmAction({
+			title: `Write drive parameter ${hex2(sub)}?`,
+			message: `New value: [${values.join(', ')}]. Writing incorrect drive parameters can change how the motor behaves.`
+		});
+		if (!ok) return;
+
 		writing = true;
-
-		const values = editValue
-			.split(',')
-			.map((v) => parseInt(v.trim(), v.trim().startsWith('0x') ? 16 : 10));
-		if (values.some(isNaN)) {
-			app.log('error', 'Invalid values — use comma-separated numbers');
-			writing = false;
-			return;
-		}
-
-		app.log('cmd', `Writing drive param 0x${editSub.toString(16).padStart(2, '0')}: [${values}]`);
-		const result = await app.device.writeDriveParam(editSub, new Uint8Array(values));
+		app.busy = true;
+		app.log('cmd', `Writing drive param ${hex2(sub)}: [${values}]`);
+		const result = await app.device.writeDriveParam(sub, new Uint8Array(values));
 		if (result.ok) {
-			app.log('success', 'Drive param written');
-			editSub = null;
+			app.log('success', `Drive param ${hex2(sub)} written`);
+			snackbar(`Drive parameter ${hex2(sub)} written`);
+			editOpen = false;
 			await readAll();
 		} else {
-			const msg = typeof result.error === 'string' ? result.error : result.error.message;
+			const msg = errorMessage(result.error);
 			app.log('error', `Write failed: ${msg}`);
+			snackbar(`Write failed: ${msg}`);
 		}
+		app.busy = false;
 		writing = false;
 	}
 </script>
 
-<div class="page">
-	<div class="page-header">
-		<h1 class="page-title">Drive Parameters</h1>
-		<Button variant="tonal" onclick={readAll} disabled={!app.connected}>
-			<span class="material-symbols-outlined">refresh</span>
-			Read All
-		</Button>
-	</div>
-
-	{#if !app.connected}
-		<Card variant="outlined">
-			<div class="empty">Connect a device first.</div>
-		</Card>
-	{:else if !loaded}
-		<Card variant="outlined">
-			<div class="empty">Click "Read All" to load drive parameters.</div>
-		</Card>
-	{:else}
-		<Card variant="filled">
-			<table>
-				<thead>
-					<tr>
-						<th>Sub</th>
-						<th>R/W</th>
-						<th>Decimal</th>
-						<th>Hex</th>
-						<th></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each entries as entry}
-						{#if entry.raw}
-							<tr>
-								<td class="mono">0x{entry.sub.toString(16).padStart(2, '0')}</td>
-								<td>
-									<span class="rw-badge" class:writable={entry.writable}>
-										{entry.writable ? 'R/W' : 'R'}
-									</span>
-								</td>
-								<td class="mono">[{Array.from(entry.raw).join(', ')}]</td>
-								<td class="mono raw">{hexString(entry.raw)}</td>
-								<td>
-									{#if entry.writable}
-										<button
-											class="edit-btn"
-											onclick={() => startEdit(entry.sub, entry.raw!)}
-										>
-											<span class="material-symbols-outlined">edit</span>
-										</button>
-									{/if}
-								</td>
-							</tr>
+<DataPanel
+	description="Assist tuning tables. Edit with care."
+	{loaded}
+	{active}
+	onread={readAll}
+>
+	<table class="data">
+		<thead>
+			<tr>
+				<th>Sub</th>
+				<th>Access</th>
+				<th>Values</th>
+				{#if settings.showRaw}<th>Hex</th>{/if}
+				<th></th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each rows as [sub, raw] (sub)}
+				{@const writable = !READ_ONLY.has(sub)}
+				<tr>
+					<td class="mono muted">{hex2(sub)}</td>
+					<td>
+						<span class="badge" class:accent={writable}>{writable ? 'Read/write' : 'Read'}</span>
+					</td>
+					<td class="mono">{Array.from(raw).join(', ')}</td>
+					{#if settings.showRaw}
+						<td class="mono raw" title={hexString(raw)}>{hexString(raw)}</td>
+					{/if}
+					<td class="edit-cell">
+						{#if writable}
+							<Button
+								variant="text"
+								iconType="full"
+								onclick={() => startEdit(sub, raw)}
+								disabled={app.busy}
+								title="Edit {hex2(sub)}"
+								aria-label="Edit {hex2(sub)}"
+							>
+								<Icon icon={iconEdit} />
+							</Button>
 						{/if}
-					{/each}
-				</tbody>
-			</table>
-		</Card>
-	{/if}
-</div>
+					</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+</DataPanel>
 
-{#if editSub !== null}
-	<Dialog headline="Edit Drive Param 0x{editSub.toString(16).padStart(2, '0')}" onclose={() => (editSub = null)}>
-		<div class="edit-dialog">
-			<label>
-				Values (comma-separated bytes):
-				<input
-					type="text"
-					bind:value={editValue}
-					class="edit-input"
-				/>
-			</label>
-			<div class="edit-actions">
-				<Button variant="text" onclick={() => (editSub = null)}>Cancel</Button>
-				<Button variant="filled" onclick={writeParam} disabled={writing}>
-					{writing ? 'Writing...' : 'Write'}
-				</Button>
-			</div>
-		</div>
-	</Dialog>
-{/if}
+<Dialog
+	icon={iconEdit}
+	headline="Edit drive parameter {editSub !== null ? hex2(editSub) : ''}"
+	bind:open={editOpen}
+>
+	<div class="edit">
+		<p>Comma-separated byte values (0–255). Prefix with 0x for hex.</p>
+		<TextFieldOutlined
+			label="Values"
+			bind:value={editValue}
+			error={!parsed}
+			enter={writeParam}
+			class="mono"
+		/>
+	</div>
+	{#snippet buttons()}
+		<Button variant="text">Cancel</Button>
+		<Button
+			variant="filled"
+			type="button"
+			onclick={writeParam}
+			disabled={!parsed || writing}
+		>
+			{writing ? 'Writing…' : 'Write'}
+		</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	.page {
-		max-width: 960px;
+	.edit-cell {
+		width: 1%;
+		padding-block: 0.25rem;
+		text-align: right;
 	}
 
-	.page-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 1.5rem;
-	}
-
-	.page-title {
-		@apply --m3-headline-medium;
-		color: var(--m3c-on-surface);
-		margin: 0;
-	}
-
-	.empty {
-		padding: 2rem;
-		text-align: center;
-		@apply --m3-body-large;
-		color: var(--m3c-on-surface-variant);
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		@apply --m3-body-medium;
-	}
-
-	th {
-		text-align: left;
-		padding: 0.75rem 1rem;
-		@apply --m3-label-large;
-		color: var(--m3c-on-surface-variant);
-		border-bottom: 1px solid var(--m3c-outline-variant);
-	}
-
-	td {
-		padding: 0.5rem 1rem;
-		border-bottom: 1px solid var(--m3c-outline-variant);
-		color: var(--m3c-on-surface);
-	}
-
-	tr:last-child td {
-		border-bottom: none;
-	}
-
-	.mono {
-		font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
-		font-size: 0.8125rem;
-	}
-
-	.raw {
-		color: var(--m3c-on-surface-variant);
-	}
-
-	.rw-badge {
-		@apply --m3-label-small;
-		padding: 2px 6px;
-		border-radius: 4px;
-		background: var(--m3c-surface-container-highest);
-		color: var(--m3c-on-surface-variant);
-	}
-
-	.rw-badge.writable {
-		background: var(--m3c-primary-container);
-		color: var(--m3c-on-primary-container);
-	}
-
-	.edit-btn {
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--m3c-primary);
-		padding: 4px;
-		border-radius: 50%;
-	}
-
-	.edit-btn:hover {
-		background: var(--m3c-surface-container-highest);
-	}
-
-	.edit-btn .material-symbols-outlined {
-		font-size: 18px;
-	}
-
-	.edit-dialog {
-		padding: 0 1.5rem 1.5rem;
+	.edit {
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
-	}
+		min-width: min(24rem, 70vw);
 
-	.edit-dialog label {
-		@apply --m3-label-large;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-
-	.edit-input {
-		@apply --m3-body-large;
-		font-family: 'JetBrains Mono', 'SF Mono', monospace;
-		background: var(--m3c-surface-container-highest);
-		color: var(--m3c-on-surface);
-		border: 1px solid var(--m3c-outline);
-		border-radius: 0.5rem;
-		padding: 0.75rem 1rem;
-		width: 100%;
-		box-sizing: border-box;
-	}
-
-	.edit-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
+		p {
+			margin: 0;
+		}
 	}
 </style>

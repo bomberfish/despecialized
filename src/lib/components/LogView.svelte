@@ -1,124 +1,203 @@
 <script lang="ts">
-	import { app } from '#lib/state.svelte';
-	import { Button, Card } from 'm3-svelte';
 	import { tick } from 'svelte';
+	import { Button, Chip, Icon, snackbar } from 'm3-svelte';
+	import iconCopy from '@ktibow/iconset-material-symbols/content-copy-outline';
+	import iconClear from '@ktibow/iconset-material-symbols/delete-sweep-outline';
+	import iconLog from '@ktibow/iconset-material-symbols/receipt-long-outline';
+	import { app, type LogLevel } from '#lib/state.svelte.js';
 
-	let logContainer: HTMLDivElement;
+	const LEVELS: { id: LogLevel; label: string }[] = [
+		{ id: 'cmd', label: 'Commands' },
+		{ id: 'success', label: 'Success' },
+		{ id: 'info', label: 'Info' },
+		{ id: 'warn', label: 'Warnings' },
+		{ id: 'error', label: 'Errors' }
+	];
+
+	let hidden = $state<Set<LogLevel>>(new Set());
+	let scroller: HTMLDivElement | undefined = $state();
+	let stickToBottom = true;
+
+	const visible = $derived(app.logs.filter((e) => !hidden.has(e.level)));
+
+	function toggle(level: LogLevel) {
+		const next = new Set(hidden);
+		if (next.has(level)) next.delete(level);
+		else next.add(level);
+		hidden = next;
+	}
 
 	function formatTime(d: Date): string {
-		return d.toLocaleTimeString('en-US', { hour12: false, fractionalSecondDigits: 1 });
+		return d.toLocaleTimeString(undefined, {
+			hour12: false,
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit',
+			fractionalSecondDigits: 1
+		});
+	}
+
+	function asText() {
+		return visible
+			.map((e) => `${e.timestamp.toISOString()} ${e.level.toUpperCase().padEnd(7)} ${e.message}`)
+			.join('\n');
+	}
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(asText());
+			snackbar('Log copied');
+		} catch {
+			snackbar('Couldn’t copy to clipboard');
+		}
+	}
+
+	function onscroll() {
+		if (!scroller) return;
+		stickToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
 	}
 
 	$effect(() => {
-		if (app.logs.length && logContainer) {
-			tick().then(() => {
-				logContainer.scrollTop = logContainer.scrollHeight;
-			});
-		}
+		visible.length;
+		if (stickToBottom && scroller) tick().then(() => scroller!.scrollTo({ top: scroller!.scrollHeight }));
 	});
 </script>
 
 <div class="page">
-	<div class="page-header">
-		<h1 class="page-title">Command Log</h1>
-		<Button variant="text" onclick={() => app.logs.splice(0)}>Clear</Button>
+	<div class="toolbar">
+		<div class="filters">
+			{#each LEVELS as level (level.id)}
+				<Chip variant="general" selected={!hidden.has(level.id)} onclick={() => toggle(level.id)}>
+					{level.label}
+				</Chip>
+			{/each}
+		</div>
+		<div class="actions">
+			<Button variant="text" iconType="left" onclick={copy} disabled={!visible.length}>
+				<Icon icon={iconCopy} />
+				Copy
+			</Button>
+			<Button variant="text" iconType="left" onclick={() => app.clearLogs()} disabled={!app.logs.length}>
+				<Icon icon={iconClear} />
+				Clear
+			</Button>
+		</div>
 	</div>
 
-	<Card variant="filled">
-		<div class="log-scroll" bind:this={logContainer}>
-			{#if app.logs.length === 0}
-				<div class="empty">No log entries yet.</div>
-			{:else}
-				{#each app.logs as entry}
-					<div class="log-entry {entry.level}">
-						<span class="log-time">{formatTime(entry.timestamp)}</span>
-						<span class="log-level">{entry.level.toUpperCase()}</span>
-						<span class="log-msg">{entry.message}</span>
-					</div>
-				{/each}
-			{/if}
-		</div>
-	</Card>
+	<div class="surface log" bind:this={scroller} {onscroll}>
+		{#if visible.length === 0}
+			<div class="empty-state">
+				<div class="empty-icon"><Icon icon={iconLog} size={36} /></div>
+				<h2>{app.logs.length ? 'Nothing matches' : 'No activity yet'}</h2>
+				<p>Commands sent to the bike and their results show up here.</p>
+			</div>
+		{:else}
+			{#each visible as entry}
+				<div class="entry {entry.level}">
+					<span class="time mono">{formatTime(entry.timestamp)}</span>
+					<span class="level">{entry.level}</span>
+					<span class="msg mono">{entry.message}</span>
+				</div>
+			{/each}
+		{/if}
+	</div>
 </div>
 
 <style>
-	.page {
-		max-width: 960px;
-	}
-
-	.page-header {
+	.toolbar {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		margin-bottom: 1.5rem;
+		flex-wrap: wrap;
+		gap: 0.75rem;
 	}
 
-	.page-title {
-		@apply --m3-headline-medium;
-		color: var(--m3c-on-surface);
-		margin: 0;
+	.filters,
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 
-	.log-scroll {
-		max-height: 70vh;
+	.log {
+		height: calc(100dvh - 15rem);
+		min-height: 18rem;
 		overflow-y: auto;
 		padding: 0.5rem;
+		scrollbar-color: var(--m3c-outline-variant) transparent;
 	}
 
-	.empty {
-		padding: 2rem;
-		text-align: center;
-		@apply --m3-body-large;
-		color: var(--m3c-on-surface-variant);
-	}
-
-	.log-entry {
-		display: flex;
+	.entry {
+		display: grid;
+		grid-template-columns: auto 5.5rem 1fr;
+		align-items: baseline;
 		gap: 0.75rem;
 		padding: 0.375rem 0.75rem;
-		font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
-		font-size: 0.8125rem;
+		border-radius: var(--m3-shape-small);
 		line-height: 1.5;
-		border-radius: 0.25rem;
+
+		&:hover {
+			background: var(--m3c-surface-container);
+		}
 	}
 
-	.log-entry:hover {
+	.time {
+		color: var(--m3c-on-surface-variant);
+		font-size: 0.75rem;
+	}
+
+	.level {
+		@apply --m3-label-small;
+		justify-self: start;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		padding: 0.125rem 0.5rem;
+		border-radius: var(--m3-shape-full);
 		background: var(--m3c-surface-container-highest);
-	}
-
-	.log-time {
 		color: var(--m3c-on-surface-variant);
-		flex-shrink: 0;
 	}
 
-	.log-level {
-		width: 56px;
-		flex-shrink: 0;
-		font-weight: 600;
-	}
-
-	.log-msg {
+	.msg {
 		color: var(--m3c-on-surface);
-		word-break: break-word;
+		overflow-wrap: anywhere;
 	}
 
-	.log-entry.info .log-level {
-		color: var(--m3c-on-surface-variant);
+	.success .level {
+		background: color-mix(in oklab, var(--ok) 18%, transparent);
+		color: var(--ok);
 	}
 
-	.log-entry.success .log-level {
-		color: #4caf50;
+	.warn .level {
+		background: color-mix(in oklab, var(--warn) 18%, transparent);
+		color: var(--warn);
 	}
 
-	.log-entry.error .log-level {
+	.error .level {
+		background: var(--m3c-error-container);
+		color: var(--m3c-on-error-container);
+	}
+
+	.error .msg {
 		color: var(--m3c-error);
 	}
 
-	.log-entry.warn .log-level {
-		color: #ff9800;
+	.cmd .level {
+		background: var(--m3c-primary-container);
+		color: var(--m3c-on-primary-container);
 	}
 
-	.log-entry.cmd .log-level {
-		color: var(--m3c-primary);
+	@media (width < 37.5rem) {
+		.entry {
+			grid-template-columns: auto 1fr;
+			gap: 0.25rem 0.75rem;
+		}
+
+		.msg {
+			grid-column: 1 / -1;
+		}
+
+		.log {
+			height: calc(100dvh - 18rem);
+		}
 	}
 </style>

@@ -5,7 +5,6 @@ const STX = 0x02;
 const REPORT_SIZE = 64;
 
 export const SPEED_CLASSES = ['20mph', '25kph', '28mph', '25kphTW', '25kphJP', '15kph', '10mph'];
-export const ORIGINAL_CIRCUMFERENCE = 2150;
 
 export const NAK_ERRORS: Record<number, string> = {
 	0x00: 'No error',
@@ -46,7 +45,7 @@ export type CommandResult =
 	| { ok: true; data: Uint8Array }
 	| { ok: false; error: NakError | string };
 
-function buildFrame(cmdId: number, data: Uint8Array = new Uint8Array()): Uint8Array {
+function buildFrame(cmdId: number, data: Uint8Array = new Uint8Array()): Uint8Array<ArrayBuffer> {
 	const lengthLo = data.length & 0xff;
 	const lengthHi = (data.length >> 8) & 0xff;
 	let checksum = (cmdId + lengthLo + lengthHi) & 0xff;
@@ -111,10 +110,23 @@ function parseFrame(data: Uint8Array): ParsedFrame | null {
 	return { cmdId, length, data: payload, checksumOk: csRecv === csCalc };
 }
 
+export const isWebHidSupported = () => typeof navigator !== 'undefined' && 'hid' in navigator;
+
+async function findAuthorizedDevice(): Promise<HIDDevice | undefined> {
+	if (!isWebHidSupported()) return undefined;
+	const devices = await navigator.hid.getDevices();
+	return devices.find((d) => d.vendorId === VID && d.productId === PID);
+}
+
+export function errorMessage(error: NakError | string): string {
+	return typeof error === 'string' ? error : error.message;
+}
+
 export class DaytonDevice {
 	private device: HIDDevice | null = null;
 	private responseQueue: ParsedFrame[] = [];
 	private waitResolve: ((frame: ParsedFrame) => void) | null = null;
+	timeoutMs = 2000;
 
 	get connected(): boolean {
 		return this.device !== null && this.device.opened;
@@ -133,54 +145,59 @@ export class DaytonDevice {
 			filters: [{ vendorId: VID, productId: PID }]
 		});
 		if (devices.length === 0) throw new Error('No TCDW2 device selected');
-		this.device = devices[0];
-		if (!this.device.opened) await this.device.open();
-		this.device.addEventListener('inputreport', (e: HIDInputReportEvent) => {
-			const raw = new Uint8Array(REPORT_SIZE);
-			const view = new Uint8Array(e.data.buffer);
-			raw.set(view, 0);
-			const frame = parseFrame(raw);
-			if (!frame) return;
-			if (this.waitResolve) {
-				const resolve = this.waitResolve;
-				this.waitResolve = null;
-				resolve(frame);
-			} else {
-				this.responseQueue.push(frame);
-			}
-		});
+		await this.attach(devices[0]);
 	}
 
-	async reconnect(): Promise<void> {
-		const devices = await navigator.hid.getDevices();
-		const dev = devices.find((d) => d.vendorId === VID && d.productId === PID);
-		if (!dev) throw new Error('TCDW2 not found — reconnect the USB cable');
-		this.device = dev;
-		if (!this.device.opened) await this.device.open();
-		this.device.addEventListener('inputreport', (e: HIDInputReportEvent) => {
-			const raw = new Uint8Array(REPORT_SIZE);
-			const view = new Uint8Array(e.data.buffer);
-			raw.set(view, 0);
-			const frame = parseFrame(raw);
-			if (!frame) return;
-			if (this.waitResolve) {
-				const resolve = this.waitResolve;
-				this.waitResolve = null;
-				resolve(frame);
-			} else {
-				this.responseQueue.push(frame);
-			}
-		});
+	/** Re-open a device the user has already granted access to. Returns false if none is available. */
+	async reconnect(): Promise<boolean> {
+		const dev = await findAuthorizedDevice();
+		if (!dev) return false;
+		await this.attach(dev);
+		return true;
 	}
+
+	/** Revoke the browser's permission to access the device. */
+	async forget(): Promise<void> {
+		const dev = this.device ?? (await findAuthorizedDevice());
+		this.disconnect();
+		await dev?.forget?.();
+	}
+
+	isDevice(dev: HIDDevice): boolean {
+		return dev === this.device;
+	}
+
+	private async attach(dev: HIDDevice): Promise<void> {
+		if (this.device && this.device !== dev) this.disconnect();
+		this.device = dev;
+		if (!dev.opened) await dev.open();
+		dev.removeEventListener('inputreport', this.onInputReport);
+		dev.addEventListener('inputreport', this.onInputReport);
+	}
+
+	private onInputReport = (e: HIDInputReportEvent) => {
+		const raw = new Uint8Array(REPORT_SIZE);
+		raw.set(new Uint8Array(e.data.buffer), 0);
+		const frame = parseFrame(raw);
+		if (!frame) return;
+		if (this.waitResolve) {
+			const resolve = this.waitResolve;
+			this.waitResolve = null;
+			resolve(frame);
+		} else {
+			this.responseQueue.push(frame);
+		}
+	};
 
 	disconnect(): void {
+		this.device?.removeEventListener('inputreport', this.onInputReport);
 		if (this.device?.opened) this.device.close();
 		this.device = null;
 		this.responseQueue = [];
 		this.waitResolve = null;
 	}
 
-	private async waitForResponse(timeoutMs = 2000): Promise<ParsedFrame | null> {
+	private async waitForResponse(timeoutMs = this.timeoutMs): Promise<ParsedFrame | null> {
 		if (this.responseQueue.length > 0) return this.responseQueue.shift()!;
 		return new Promise<ParsedFrame | null>((resolve) => {
 			const timer = setTimeout(() => {

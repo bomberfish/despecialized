@@ -18,6 +18,7 @@ declare global {
 		serialNumber: string;
 		open(): Promise<void>;
 		close(): Promise<void>;
+		forget?(): Promise<void>;
 		sendReport(reportId: number, data: BufferSource): Promise<void>;
 		addEventListener(type: 'inputreport', listener: (event: HIDInputReportEvent) => void): void;
 		removeEventListener(
@@ -43,7 +44,15 @@ declare global {
 		filters: HIDDeviceFilter[];
 	}
 
+	interface HIDConnectionEvent extends Event {
+		device: HIDDevice;
+	}
+
 	interface HID extends EventTarget {
+		addEventListener(
+			type: 'connect' | 'disconnect',
+			listener: (event: HIDConnectionEvent) => void
+		): void;
 		getDevices(): Promise<HIDDevice[]>;
 		requestDevice(options: HIDDeviceRequestOptions): Promise<HIDDevice[]>;
 	}

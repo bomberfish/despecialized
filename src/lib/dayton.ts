@@ -42,10 +42,11 @@ export interface NakError {
 }
 
 export type CommandResult =
-	| { ok: true; data: Uint8Array }
+	| { ok: true; data: Uint8Array; cmdId?: number }
 	| { ok: false; error: NakError | string };
 
-function buildFrame(cmdId: number, data: Uint8Array = new Uint8Array()): Uint8Array<ArrayBuffer> {
+/** Encode a command as one or more 64-byte HID reports (continuations carry no DLE STX header). */
+export function buildReports(cmdId: number, data: Uint8Array = new Uint8Array()): Uint8Array<ArrayBuffer>[] {
 	const lengthLo = data.length & 0xff;
 	const lengthHi = (data.length >> 8) & 0xff;
 	let checksum = (cmdId + lengthLo + lengthHi) & 0xff;
@@ -58,56 +59,106 @@ function buildFrame(cmdId: number, data: Uint8Array = new Uint8Array()): Uint8Ar
 	raw.set(data, 3);
 	raw[raw.length - 1] = checksum;
 
-	const stuffed: number[] = [];
+	const stuffed: number[] = [DLE, STX];
 	for (const b of raw) {
 		if (b === DLE) stuffed.push(DLE);
 		stuffed.push(b);
 	}
 
-	const frame = new Uint8Array(REPORT_SIZE);
-	frame[0] = DLE;
-	frame[1] = STX;
-	let offset = 2;
-	for (const b of stuffed) {
-		if (offset >= REPORT_SIZE) break;
-		frame[offset++] = b;
+	const reports: Uint8Array<ArrayBuffer>[] = [];
+	for (let i = 0; i < stuffed.length; i += REPORT_SIZE) {
+		const report = new Uint8Array(REPORT_SIZE);
+		report.set(stuffed.slice(i, i + REPORT_SIZE));
+		reports.push(report);
 	}
-	return frame;
+	return reports;
 }
 
-function parseFrame(data: Uint8Array): ParsedFrame | null {
-	if (data.length < 4 || data[0] !== DLE || data[1] !== STX) return null;
+/** Largest payload we'll believe; anything bigger means we've lost sync. */
+const MAX_FRAME_LENGTH = 4096;
 
-	const unstuffed: number[] = [];
-	let i = 2;
-	while (i < data.length) {
-		if (data[i] === DLE) {
-			if (i + 1 < data.length && data[i + 1] === DLE) {
-				unstuffed.push(DLE);
-				i += 2;
-				continue;
-			} else {
-				break;
-			}
-		} else if (data[i] === 0x00 && data.slice(i).every((b) => b === 0)) {
-			break;
-		}
-		unstuffed.push(data[i]);
-		i++;
+/**
+ * Reassembles frames from HID input reports. A frame starts with DLE STX; if its declared
+ * length doesn't fit in one report, the rest arrives in following reports without a header.
+ * DLE stuffing state carries across report boundaries.
+ */
+export class FrameAssembler {
+	private buf: number[] = [];
+	private inFrame = false;
+	private pendingDle = false;
+
+	reset() {
+		this.buf = [];
+		this.inFrame = false;
+		this.pendingDle = false;
 	}
 
-	if (unstuffed.length < 4) return null;
+	/** Feed one input report; returns a frame once one is complete. */
+	push(report: Uint8Array): ParsedFrame | null {
+		let i = 0;
+		// A header can only appear at a report boundary when we're not mid-escape.
+		if (!this.pendingDle && report[0] === DLE && report[1] === STX) {
+			this.reset();
+			this.inFrame = true;
+			i = 2;
+		} else if (!this.inFrame) {
+			return null;
+		}
 
-	const cmdId = unstuffed[0];
-	const length = unstuffed[1] | (unstuffed[2] << 8);
-	if (unstuffed.length < 3 + length + 1) return null;
+		for (; i < report.length; i++) {
+			const b = report[i];
+			if (this.pendingDle) {
+				this.pendingDle = false;
+				if (b !== DLE) {
+					// A lone DLE isn't valid inside a frame — drop it and resync on the next header.
+					this.reset();
+					return null;
+				}
+				this.buf.push(DLE);
+			} else if (b === DLE) {
+				this.pendingDle = true;
+			} else {
+				this.buf.push(b);
+			}
 
-	const payload = new Uint8Array(unstuffed.slice(3, 3 + length));
-	const csRecv = unstuffed[3 + length];
-	let csCalc = (cmdId + unstuffed[1] + unstuffed[2]) & 0xff;
-	for (const b of payload) csCalc = (csCalc + b) & 0xff;
+			if (this.buf.length >= 3) {
+				const length = this.buf[1] | (this.buf[2] << 8);
+				if (length > MAX_FRAME_LENGTH) {
+					this.reset();
+					return null;
+				}
+				if (this.buf.length >= 3 + length + 1) return this.finish(length);
+			}
+		}
+		return null;
+	}
 
-	return { cmdId, length, data: payload, checksumOk: csRecv === csCalc };
+	private finish(length: number): ParsedFrame {
+		const cmdId = this.buf[0];
+		const payload = new Uint8Array(this.buf.slice(3, 3 + length));
+		const csRecv = this.buf[3 + length];
+		let csCalc = (cmdId + this.buf[1] + this.buf[2]) & 0xff;
+		for (const b of payload) csCalc = (csCalc + b) & 0xff;
+		this.reset();
+		return { cmdId, length, data: payload, checksumOk: csRecv === csCalc };
+	}
+}
+
+/** Commands the raw console refuses to send: they crash the display or touch its firmware. */
+export const BLOCKED_COMMANDS: Record<number, string> = {
+	0x1c: 'System operation — crashed the display when probed',
+	0xf8: 'Flash read (bootloader)',
+	0xf9: 'Flash read (bootloader)',
+	0xfa: 'Flash erase — can brick the display',
+	0xfb: 'Flash write — can brick the display',
+	0xfc: 'Flash write — can brick the display',
+	0xfd: 'Factory test mode'
+};
+
+export interface SendOptions {
+	/** Response command IDs to accept besides the request's own and NAK (0xFF). */
+	accept?: number[];
+	timeoutMs?: number;
 }
 
 export const isWebHidSupported = () => typeof navigator !== 'undefined' && 'hid' in navigator;
@@ -122,10 +173,18 @@ export function errorMessage(error: NakError | string): string {
 	return typeof error === 'string' ? error : error.message;
 }
 
+/** The NAK code, if a failed result was a NAK from the device. */
+export function nakCode(result: CommandResult): number | null {
+	return !result.ok && typeof result.error !== 'string' ? result.error.code : null;
+}
+
 export class DaytonDevice {
 	private device: HIDDevice | null = null;
 	private responseQueue: ParsedFrame[] = [];
 	private waitResolve: ((frame: ParsedFrame) => void) | null = null;
+	private assembler = new FrameAssembler();
+	/** Commands run strictly one at a time; each waits for the previous one to settle. */
+	private lock: Promise<unknown> = Promise.resolve();
 	timeoutMs = 2000;
 
 	get connected(): boolean {
@@ -176,9 +235,8 @@ export class DaytonDevice {
 	}
 
 	private onInputReport = (e: HIDInputReportEvent) => {
-		const raw = new Uint8Array(REPORT_SIZE);
-		raw.set(new Uint8Array(e.data.buffer), 0);
-		const frame = parseFrame(raw);
+		const report = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength);
+		const frame = this.assembler.push(report);
 		if (!frame) return;
 		if (this.waitResolve) {
 			const resolve = this.waitResolve;
@@ -195,6 +253,7 @@ export class DaytonDevice {
 		this.device = null;
 		this.responseQueue = [];
 		this.waitResolve = null;
+		this.assembler.reset();
 	}
 
 	private async waitForResponse(timeoutMs = this.timeoutMs): Promise<ParsedFrame | null> {
@@ -211,28 +270,61 @@ export class DaytonDevice {
 		});
 	}
 
-	async sendCommand(cmdId: number, data: Uint8Array = new Uint8Array()): Promise<CommandResult> {
+	/**
+	 * Send a command and wait for its reply. Replies are matched to the request: stale frames
+	 * from earlier timed-out commands are discarded rather than returned as this one's answer.
+	 */
+	sendCommand(
+		cmdId: number,
+		data: Uint8Array = new Uint8Array(),
+		opts: SendOptions = {}
+	): Promise<CommandResult> {
+		const run = () => this.exchange(cmdId, data, opts);
+		const result = this.lock.then(run, run);
+		this.lock = result.catch(() => undefined);
+		return result;
+	}
+
+	private async exchange(cmdId: number, data: Uint8Array, opts: SendOptions): Promise<CommandResult> {
 		if (!this.device?.opened) return { ok: false, error: 'Device not connected' };
-		const frame = buildFrame(cmdId, data);
+		// Anything still queued belongs to an earlier exchange.
+		this.responseQueue = [];
 		try {
-			await this.device.sendReport(0x00, frame);
+			for (const report of buildReports(cmdId, data)) await this.device.sendReport(0x00, report);
 		} catch {
 			return { ok: false, error: 'USB write failed' };
 		}
-		const resp = await this.waitForResponse();
-		if (!resp) return { ok: false, error: 'Timeout — no response' };
-		if (resp.cmdId === 0xff) {
-			const code = resp.data.length >= 2 ? resp.data[1] : 0xff;
-			return {
-				ok: false,
-				error: {
-					originalCmd: resp.data[0],
-					code,
-					message: NAK_ERRORS[code] ?? `Unknown error 0x${code.toString(16)}`
-				}
-			};
+
+		const accept = new Set([cmdId, ...(opts.accept ?? [])]);
+		const deadline = Date.now() + (opts.timeoutMs ?? this.timeoutMs);
+		for (;;) {
+			const remaining = deadline - Date.now();
+			const resp = remaining > 0 ? await this.waitForResponse(remaining) : null;
+			if (!resp) return { ok: false, error: 'Timeout — no response' };
+			if (resp.cmdId === 0xff) {
+				// Ignore NAKs that clearly belong to a different command.
+				if (resp.data.length >= 1 && !accept.has(resp.data[0])) continue;
+				const code = resp.data.length >= 2 ? resp.data[1] : 0xff;
+				return {
+					ok: false,
+					error: {
+						originalCmd: resp.data[0],
+						code,
+						message: NAK_ERRORS[code] ?? `Unknown error 0x${code.toString(16)}`
+					}
+				};
+			}
+			if (accept.has(resp.cmdId)) return { ok: true, data: resp.data, cmdId: resp.cmdId };
 		}
-		return { ok: true, data: resp.data };
+	}
+
+	/** Send a command and keep any extra reply frames that arrive shortly after the first. */
+	async sendCollect(cmdId: number, data: Uint8Array = new Uint8Array(), settleMs = 300) {
+		const first = await this.sendCommand(cmdId, data);
+		if (!first.ok) return { first, extra: [] as ParsedFrame[] };
+		await sleep(settleMs);
+		const extra = this.responseQueue.splice(0);
+		return { first, extra };
 	}
 
 	async readHmiInfo(infoType: number): Promise<Uint8Array | null> {

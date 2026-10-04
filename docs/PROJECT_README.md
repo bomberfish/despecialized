@@ -74,7 +74,7 @@ specialized-bs/
 │   └── bike_key.json              # Saved encryption key data
 ├── Turbo Studio/                  # Turbo Studio v2.18.609 (extracted, IDA-analyzed)
 │   └── sbc-updater-tool.exe       # Main binary (IDA instance: 53a26f3b3ae2)
-├── Specialized/Turbo Studio/      # Older Turbo Studio v28.312 (IDA instance: 9b57095a42b0)
+├── Specialized/Turbo Studio/      # Older Turbo Studio v2.8.312 (IDA instance: 9b57095a42b0)
 ├── native/lib/                    # Android native libs from Specialized app
 │   └── arm64-v8a/libturbo-core.so # Core protocol library (IDA instance: 8e6c0cdeb41b)
 ├── apk/                           # Specialized Android app APK files
@@ -82,7 +82,7 @@ specialized-bs/
 ├── jadx-out/                      # JADX decompilation output
 ├── decompiled/                    # Additional decompilation output
 ├── turbo-studio-2.18/             # Turbo Studio 2.18 installer + extracted firmware
-├── turbo-studio-extracted/        # Turbo Studio 28.312 extraction artifacts
+├── turbo-studio-extracted/        # Turbo Studio v2.8.312 extraction artifacts
 ├── turbo-studio-7z/               # 7z extraction artifacts
 ├── turbo-studio-app/              # App extraction artifacts
 ├── turbo-studio-deep/             # Deep extraction artifacts
@@ -180,7 +180,7 @@ Three binaries are loaded in IDA for analysis:
 | Binary | Instance ID | Purpose |
 |--------|-------------|---------|
 | `Turbo Studio/sbc-updater-tool.exe` (v2.18.609) | `53a26f3b3ae2` | Primary — all Dayton protocol classes |
-| `Specialized/Turbo Studio/sbc-updater-tool.exe` (v28.312) | `9b57095a42b0` | Older version comparison |
+| `Specialized/Turbo Studio/sbc-updater-tool.exe` (v2.8.312) | `9b57095a42b0` | Older version comparison |
 | `native/lib/arm64-v8a/libturbo-core.so` | `8e6c0cdeb41b` | Android BLE protocol implementation |
 
 ### Encryption

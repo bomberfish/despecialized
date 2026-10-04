@@ -12,6 +12,23 @@
 
 	const READ_ONLY = new Set([0x1b]);
 
+	// Names from Turbo Studio reverse engineering; unlisted subs aren't documented yet.
+	const NAMES: Record<number, string> = {
+		0x00: 'Assist support',
+		0x01: 'Peak power',
+		0x02: 'Shuttle mode',
+		0x03: 'Over-boost',
+		0x04: 'Acceleration response',
+		0x05: 'Range extender first',
+		0x06: 'Beeper',
+		0x07: 'Stealth mode',
+		0x0f: 'Current drive mode',
+		0x10: 'Speed class values (mph)',
+		0x13: 'Bike events log mask',
+		0x14: 'Bike events display mask',
+		0x17: 'Limp mode'
+	};
+
 	// Start from whatever the full device read already fetched.
 	let params = $state<Map<number, Uint8Array>>(new Map(app.bike?.driveParams ?? []));
 	let loaded = $state(!!app.bike);
@@ -86,6 +103,7 @@
 		<thead>
 			<tr>
 				<th>Sub</th>
+				<th>Name</th>
 				<th>Access</th>
 				<th>Values</th>
 				{#if settings.showRaw}<th>Hex</th>{/if}
@@ -97,6 +115,7 @@
 				{@const writable = !READ_ONLY.has(sub)}
 				<tr>
 					<td class="mono muted">{hex2(sub)}</td>
+					<td class:muted={!NAMES[sub]}>{NAMES[sub] ?? '—'}</td>
 					<td>
 						<span class="badge" class:accent={writable}>{writable ? 'Read/write' : 'Read'}</span>
 					</td>

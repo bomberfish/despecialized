@@ -1,6 +1,6 @@
 # Turbo Studio Protocol Notes
 
-Reverse-engineered from `sbc-updater-tool.exe` (Turbo Studio 28.312, April 2022).
+Reverse-engineered from `sbc-updater-tool.exe` (Turbo Studio v2.8.312, April 2022).
 Qt/QML desktop app using `hidapi.dll` for USB HID communication.
 
 ## Update Mechanism

@@ -55,6 +55,30 @@ You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
 
+## What it does
+
+Despecialized is an unofficial, browser-based alternative to Specialized's dealer software
+(Turbo Studio) for Turbo e-bikes with the MasterMind TCD-W 2 display. It's built on the idea that
+you should be able to **service your own bike** — read its diagnostics, look after its battery and
+fix its settings — without a dealer account or anyone's permission.
+
+- **Overview** — bike, motor, display and battery at a glance
+- **Unlock** — raise the assist cutoff via the wheel-circumference method, with your original
+  value recorded and a clear warning that displayed speed will read low
+- **Service**
+  - *Diagnostics* — system status flags, stored event/error log (export, clear)
+  - *Battery* — state of health, cycles, capacity, charge limit
+  - *Ride settings* — assist support, peak power, acceleration, toggles (shuttle, beeper, stealth…),
+    drive mode, with JSON backup/restore
+  - *Motor* — calibration, live speed & torque test, counters, gear ratio
+  - *Components* — radar, remote, junction box, Enviolo hub, torque sensor
+  - *Maintenance* — service reminder, display clock & timezone
+  - *Command console* and low-level motor writes, behind **Expert mode** in Settings
+- **Data** — raw display/motor/drive tables and the activity log
+
+See [`docs/FEATURE_INDEX.md`](docs/FEATURE_INDEX.md) for what's verified on hardware versus
+implemented from the reverse-engineering docs.
+
 ## Compatibility
 
 Despecialized talks to Specialized's **MasterMind TCD-W 2** display ("TCDW2") over USB-C using WebHID.

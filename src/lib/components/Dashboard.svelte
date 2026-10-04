@@ -9,6 +9,9 @@
 	import iconLabel from '@ktibow/iconset-material-symbols/label-outline';
 	import iconBoard from '@ktibow/iconset-material-symbols/developer-board-outline';
 	import iconVerified from '@ktibow/iconset-material-symbols/verified-outline';
+	import iconHealth from '@ktibow/iconset-material-symbols/health-and-safety-outline';
+	import iconBattery from '@ktibow/iconset-material-symbols/battery-charging-full';
+	import iconHandyman from '@ktibow/iconset-material-symbols/handyman';
 	import iconLockOpen from '@ktibow/iconset-material-symbols/lock-open-outline';
 	import { resolve } from '$app/paths';
 	import iconChecklist from '@ktibow/iconset-material-symbols/checklist';
@@ -42,8 +45,8 @@
 			<div class="hero-icon"><Icon icon={iconUsb} size={40} /></div>
 			<h2>Connect your bike</h2>
 			<p>
-				See your Turbo’s assist limit and raise it, right from your browser. Just a USB-C cable —
-				no apps, accounts or drivers.
+				Service, diagnose and tune your Turbo from your browser — battery health, error logs, motor
+				calibration and speed unlock. Just a USB-C cable: no dealer, account, app or drivers.
 			</p>
 			<Button
 				variant="filled"
@@ -185,6 +188,33 @@
 				</span>
 			</div>
 		</div>
+
+		{#if bike.battery?.present}
+			{@const bat = bike.battery}
+			<h2 class="section-title">Battery</h2>
+			<div class="grid">
+				<a class="tile link" href={resolve('/service/battery')}>
+					<Icon icon={iconHealth} size={22} />
+					<span class="tile-label">Battery health</span>
+					<span class="tile-value">{bat.soh != null ? `${bat.soh}%` : '—'}</span>
+					<span class="tile-sub">{bat.cycles != null ? `${bat.cycles} charge cycles` : 'State of health'}</span>
+				</a>
+				<a class="tile link" href={resolve('/service/battery')}>
+					<Icon icon={iconBattery} size={22} />
+					<span class="tile-label">Charge</span>
+					<span class="tile-value">{bat.soc != null ? `${bat.soc}%` : '—'}</span>
+					<span class="tile-sub">
+						{bat.maxSoc != null && bat.maxSoc < 100 ? `Charging limited to ${bat.maxSoc}%` : (bat.model ?? 'Main battery')}
+					</span>
+				</a>
+				<a class="tile link service" href={resolve('/service')}>
+					<Icon icon={iconHandyman} size={22} />
+					<span class="tile-label">Service</span>
+					<span class="tile-value small">Diagnostics & tools</span>
+					<span class="tile-sub">Logs, calibration, tune, service reminder</span>
+				</a>
+			</div>
+		{/if}
 
 		<h2 class="section-title">Electronics</h2>
 		<div class="grid">
@@ -462,6 +492,19 @@
 		&.highlight {
 			background: var(--m3c-primary-container-subtle, var(--m3c-surface-container));
 			outline: 1px solid color-mix(in oklab, var(--m3c-primary) 40%, transparent);
+		}
+	}
+
+	a.tile {
+		text-decoration: none;
+		transition: background-color var(--m3-easing-fast);
+
+		&:hover {
+			background: var(--m3c-surface-container);
+		}
+
+		&.service {
+			background: var(--m3c-primary-container-subtle, var(--m3c-surface-container-low));
 		}
 	}
 

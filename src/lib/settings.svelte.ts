@@ -20,6 +20,8 @@ export interface Settings {
 	responseTimeoutMs: number;
 	showRaw: boolean;
 	maxLogEntries: number;
+	/** Reveals risky service tools: raw command console, motor CRC/gear ratio, limp mode, activation. */
+	expertMode: boolean;
 	/** The user has read and accepted the speed-unlock disclaimer. */
 	unlockDisclaimerAccepted: boolean;
 }
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	responseTimeoutMs: 2000,
 	showRaw: true,
 	maxLogEntries: 500,
+	expertMode: false,
 	unlockDisclaimerAccepted: false
 };
 

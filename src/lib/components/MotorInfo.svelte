@@ -9,18 +9,18 @@
 
 	const MOTOR_SUBS = [
 		{ sub: 0x00, label: 'Motor status', readonly: true },
-		{ sub: 0x01, label: 'Motor config', readonly: false },
+		{ sub: 0x01, label: 'Parameters version / config', readonly: false },
 		{ sub: 0x02, label: 'Motor serial', readonly: true },
 		{ sub: 0x03, label: 'Firmware ID', readonly: true },
 		{ sub: 0x04, label: 'Motor type / flags', readonly: true },
 		{ sub: 0x05, label: 'Wheel circumference', readonly: false },
 		{ sub: 0x06, label: 'Motor speed limit', readonly: true },
-		{ sub: 0x07, label: 'Calibration data 1', readonly: false },
-		{ sub: 0x08, label: 'Calibration data 2', readonly: false },
-		{ sub: 0x09, label: 'Config values', readonly: false },
-		{ sub: 0x0a, label: 'Config 2', readonly: false },
-		{ sub: 0x0b, label: 'Flag', readonly: false },
-		{ sub: 0x0c, label: 'Flag', readonly: true },
+		{ sub: 0x07, label: 'Error log mask', readonly: false },
+		{ sub: 0x08, label: 'Error display mask', readonly: false },
+		{ sub: 0x09, label: 'Motor CRC', readonly: false },
+		{ sub: 0x0a, label: 'Gear ratio (low, high)', readonly: false },
+		{ sub: 0x0b, label: 'Gear ratio enabled', readonly: false },
+		{ sub: 0x0c, label: 'Calibration supported', readonly: true },
 		{ sub: 0x0d, label: 'Odometer / counters', readonly: true },
 		{ sub: 0x0e, label: 'Config 3', readonly: true }
 	];

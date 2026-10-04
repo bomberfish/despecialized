@@ -4,10 +4,12 @@
 	import iconBoard from '@ktibow/iconset-material-symbols/developer-board-outline';
 	import iconMemory from '@ktibow/iconset-material-symbols/memory-outline';
 	import iconTune from '@ktibow/iconset-material-symbols/tune';
+	import iconLog from '@ktibow/iconset-material-symbols/receipt-long-outline';
 	import type { DataPanel } from '#lib/nav.js';
 	import HmiInfo from './HmiInfo.svelte';
 	import MotorInfo from './MotorInfo.svelte';
 	import DriveParams from './DriveParams.svelte';
+	import LogView from './LogView.svelte';
 
 	let { panel }: { panel: DataPanel } = $props();
 
@@ -23,7 +25,8 @@
 			items={[
 				{ name: 'Display', value: 'display', icon: iconBoard, href: href('display') },
 				{ name: 'Motor', value: 'motor', icon: iconMemory, href: href('motor') },
-				{ name: 'Drive', value: 'drive', icon: iconTune, href: href('drive') }
+				{ name: 'Drive', value: 'drive', icon: iconTune, href: href('drive') },
+				{ name: 'Activity', value: 'activity', icon: iconLog, href: href('activity') }
 			]}
 		/>
 	</div>
@@ -32,6 +35,7 @@
 	<div hidden={panel !== 'display'}><HmiInfo active={panel === 'display'} /></div>
 	<div hidden={panel !== 'motor'}><MotorInfo active={panel === 'motor'} /></div>
 	<div hidden={panel !== 'drive'}><DriveParams active={panel === 'drive'} /></div>
+	{#if panel === 'activity'}<div class="activity"><LogView /></div>{/if}
 </div>
 
 <style>
@@ -40,6 +44,10 @@
 		top: 4rem;
 		z-index: 2;
 		background: var(--m3c-surface);
+	}
+
+	.activity {
+		padding-top: 1rem;
 	}
 
 	.tabs :global(.m3-container) {

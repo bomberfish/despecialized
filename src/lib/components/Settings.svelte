@@ -22,6 +22,7 @@
 	import iconRestore from '@ktibow/iconset-material-symbols/restart-alt';
 	import iconInfo from '@ktibow/iconset-material-symbols/info-outline';
 	import iconGavel from '@ktibow/iconset-material-symbols/gavel';
+	import iconExpert from '@ktibow/iconset-material-symbols/construction';
 	import iconChecklist from '@ktibow/iconset-material-symbols/checklist';
 	import { TESTED_BIKE } from '#lib/compatibility.js';
 	import { goto } from '$app/navigation';
@@ -66,11 +67,31 @@
 		const ok = await confirmAction({
 			title: 'Forget this device?',
 			message:
-				'The browser will lose permission to access it. You’ll need to pick it again the next time you connect.',
+				"The browser will lose permission to access it. You'll need to pick it again the next time you connect.",
 			confirmText: 'Forget',
 			force: true
 		});
 		if (ok) await app.forget();
+	}
+
+	let expertPending = $state(false);
+
+	async function toggleExpert(input: HTMLInputElement) {
+		if (!input.checked) {
+			settings.expertMode = false;
+			return;
+		}
+		input.checked = false;
+		expertPending = true;
+		const ok = await confirmAction({
+			title: 'Turn on expert mode?',
+			message:
+				"Expert tools write low-level values to the motor and display that Specialized normally keeps for dealers. A wrong value can disable assist or need a dealer to fix. Only use them if you know what you're changing, and note current values first.",
+			confirmText: 'Turn on',
+			force: true
+		});
+		expertPending = false;
+		settings.expertMode = ok;
 	}
 
 	async function reset() {
@@ -124,7 +145,7 @@
 				</span>
 				<span class="muted">
 					{#if !isWebHidSupported()}
-						WebHID isn’t supported in this browser
+						WebHID isn't supported in this browser
 					{:else if app.connected}
 						{app.bike?.bikeSerial ? `Bike ${app.bike.bikeSerial}` : 'Connected over USB'}
 						{#if app.deviceInfo?.serialNumber}· {app.deviceInfo.serialNumber}{/if}
@@ -151,13 +172,13 @@
 		<ListItem
 			label
 			headline="Reconnect automatically"
-			supporting="Reopen a previously paired device on launch and when it’s plugged in"
+			supporting="Reopen a previously paired device on launch and when it's plugged in"
 		>
 			{#snippet leading()}<Icon icon={iconSync} />{/snippet}
 			{#snippet trailing()}<Switch bind:checked={settings.autoReconnect} />{/snippet}
 		</ListItem>
 
-		<ListItem label headline="Read on connect" supporting="Load the bike’s configuration right away">
+		<ListItem label headline="Read on connect" supporting="Load the bike's configuration right away">
 			{#snippet leading()}<Icon icon={iconDownload} />{/snippet}
 			{#snippet trailing()}<Switch bind:checked={settings.autoRead} />{/snippet}
 		</ListItem>
@@ -178,7 +199,7 @@
 
 		<ListItem
 			headline="Forget device"
-			supporting="Revoke this browser’s permission to the display"
+			supporting="Revoke this browser's permission to the display"
 			onclick={forget}
 		>
 			{#snippet leading()}<Icon icon={iconDelete} />{/snippet}
@@ -255,7 +276,7 @@
 		<ListItem
 			label
 			headline="Vivid accent"
-			supporting="Use the saturated accent instead of Material’s softer tones"
+			supporting="Use the saturated accent instead of Material's softer tones"
 		>
 			{#snippet leading()}<Icon icon={iconBolt} />{/snippet}
 			{#snippet trailing()}<Switch bind:checked={settings.vividAccent} />{/snippet}
@@ -303,6 +324,23 @@
 			{#snippet trailing()}<Switch bind:checked={settings.confirmWrites} />{/snippet}
 		</ListItem>
 
+		<ListItem
+			label
+			headline="Expert mode"
+			supporting="Show risky service tools: raw command console, motor CRC & gear ratio, limp mode, activation"
+		>
+			{#snippet leading()}<Icon icon={iconExpert} />{/snippet}
+			{#snippet trailing()}
+				{#key settings.expertMode}
+					<Switch
+						checked={settings.expertMode}
+						disabled={expertPending}
+						onchange={(e) => toggleExpert(e.currentTarget)}
+					/>
+				{/key}
+			{/snippet}
+		</ListItem>
+
 		<ListItem label headline="Show raw bytes" supporting="Hex columns in the Data tables">
 			{#snippet leading()}<Icon icon={iconCode} />{/snippet}
 			{#snippet trailing()}<Switch bind:checked={settings.showRaw} />{/snippet}
@@ -343,7 +381,7 @@
 			onclick={() => {
 				settings.unlockDisclaimerAccepted = false;
 				if (app.connected) goto(resolve('/unlock'));
-				else snackbar('You’ll see the disclaimer next time you open Unlock');
+				else snackbar("You'll see the disclaimer next time you open Unlock");
 			}}
 		>
 			{#snippet leading()}<Icon icon={iconGavel} />{/snippet}

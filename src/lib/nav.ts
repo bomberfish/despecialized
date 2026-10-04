@@ -5,15 +5,15 @@ import iconUnlock from '@ktibow/iconset-material-symbols/lock-open-outline';
 import iconUnlockFilled from '@ktibow/iconset-material-symbols/lock-open';
 import iconData from '@ktibow/iconset-material-symbols/database-outline';
 import iconDataFilled from '@ktibow/iconset-material-symbols/database';
-import iconLog from '@ktibow/iconset-material-symbols/receipt-long-outline';
-import iconLogFilled from '@ktibow/iconset-material-symbols/receipt-long';
+import iconService from '@ktibow/iconset-material-symbols/build-outline';
+import iconServiceFilled from '@ktibow/iconset-material-symbols/build';
 import iconSettings from '@ktibow/iconset-material-symbols/settings-outline';
 import iconSettingsFilled from '@ktibow/iconset-material-symbols/settings';
 import iconChecklist from '@ktibow/iconset-material-symbols/checklist';
 
 export interface NavDestination {
 	/** Top-level path segment, e.g. '/unlock'. Sub-routes (like /data/motor) belong to it. */
-	path: '/' | '/unlock' | '/data' | '/log' | '/settings' | '/compatibility';
+	path: '/' | '/unlock' | '/service' | '/data' | '/settings' | '/compatibility';
 	label: string;
 	icon: IconifyIcon;
 	iconActive: IconifyIcon;
@@ -24,8 +24,8 @@ export interface NavDestination {
 export const NAV: NavDestination[] = [
 	{ path: '/', label: 'Overview', icon: iconHome, iconActive: iconHomeFilled, requiresDevice: false },
 	{ path: '/unlock', label: 'Unlock', icon: iconUnlock, iconActive: iconUnlockFilled, requiresDevice: true },
+	{ path: '/service', label: 'Service', icon: iconService, iconActive: iconServiceFilled, requiresDevice: true },
 	{ path: '/data', label: 'Data', icon: iconData, iconActive: iconDataFilled, requiresDevice: true },
-	{ path: '/log', label: 'Log', icon: iconLog, iconActive: iconLogFilled, requiresDevice: true },
 	{ path: '/settings', label: 'Settings', icon: iconSettings, iconActive: iconSettingsFilled, requiresDevice: false }
 ];
 

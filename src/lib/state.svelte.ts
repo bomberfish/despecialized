@@ -1,6 +1,7 @@
 import { snackbar } from 'm3-svelte';
 import { DaytonDevice, decodeString, isWebHidSupported, type CommandResult } from './dayton';
 import { DEFAULT_CIRCUMFERENCE, getOriginal, recordFirstRead } from './original.svelte';
+import { readBattery, type BatteryInfo } from './service';
 import { settings } from './settings.svelte';
 
 export interface BikeState {
@@ -18,6 +19,7 @@ export interface BikeState {
 	motorSpeedLimitKmh: number;
 	wheelCircumference: number;
 	driveParams: Map<number, Uint8Array>;
+	battery: BatteryInfo | null;
 }
 
 export type LogLevel = 'info' | 'success' | 'error' | 'warn' | 'cmd';
@@ -175,13 +177,42 @@ function createAppState() {
 		return result;
 	}
 
+	/**
+	 * Run a one-off device operation with the busy indicator, logging and a friendly error.
+	 * Returns undefined if this one throws, or if another operation is running and `wait` isn't set.
+	 */
+	async function task<T>(
+		label: string,
+		fn: () => Promise<T>,
+		opts: { wait?: boolean } = {}
+	): Promise<T | undefined> {
+		if (busy && opts.wait) {
+			// Page loads queue up behind whatever is running (e.g. the read after connecting).
+			while (busy) await new Promise((r) => setTimeout(r, 50));
+		} else if (busy) {
+			snackbar('Wait for the current operation to finish');
+			return undefined;
+		}
+		busy = true;
+		try {
+			return await fn();
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e);
+			log('error', `${label} failed: ${msg}`);
+			snackbar(`${label} failed: ${msg}`);
+			return undefined;
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function readAll() {
 		if (!device.connected || busy) return;
 		busy = true;
 		readProgress = 0;
 		log('cmd', 'Reading all device state...');
 
-		const totalSteps = 12 + 0x1e;
+		const totalSteps = 13 + 0x1e;
 		let step = 0;
 		const tick = () => (readProgress = ++step / totalSteps);
 
@@ -200,7 +231,8 @@ function createAppState() {
 				motorFirmware: '',
 				motorSpeedLimitKmh: 0,
 				wheelCircumference: 0,
-				driveParams: new Map()
+				driveParams: new Map(),
+				battery: null
 			};
 
 			const str = async (type: number) => {
@@ -248,6 +280,9 @@ function createAppState() {
 				tick();
 				if (val) state.driveParams.set(sub, val);
 			}
+
+			state.battery = await readBattery(device, 0).catch(() => null);
+			tick();
 
 			recordFirstRead(bikeKey(state), state.wheelCircumference);
 			bike = state;
@@ -313,6 +348,7 @@ function createAppState() {
 		disconnect,
 		forget,
 		readAll,
+		task,
 		writeCircumferenceVerified,
 		log
 	};
